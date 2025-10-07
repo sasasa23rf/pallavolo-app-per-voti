@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pagina Voti</title>
+    <!-- Inclusione del client JavaScript di Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            margin: 0;
+            color: white;
+        }
+        h1 {
+            text-align: center;
+            margin-top: 20px;
+            margin-bottom: 20px;
+            font-size: 2em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .back-button {
+            display: inline-block;
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            font-size: 1em;
+            cursor: pointer;
+            border-radius: 10px;
+            text-decoration: none;
+            transition: all 0.3s;
+            margin-top: 30px;
+        }
+        .back-button:hover {
+            background: rgba(255,255,255,0.4);
+        }
+        
+        #voter-container {
+            width: 100%;
+            max-width: 800px;
+            background: white;
+            color: #333;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+
+        #voting-form h2 {
+            margin-bottom: 25px;
+            font-size: 1.8em;
+            color: #667eea;
+        }
+        
+        .skills-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .skill-item {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        .skill-item label {
+            display: block;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            height: 8px;
+            border-radius: 5px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+        
+        .value-display {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+            min-width: 40px;
+            text-align: center;
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+        }
+        
+        .message-box {
+            font-size: 1.2em;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+
+    <h1 id="username-display">Caricamento...</h1>
+
+    <div id="voter-container">
+        <!-- Contenuto dinamico per la votazione -->
+    </div>
+    
+    <a href="index.html" class="back-button">⬅️ Torna alla Home</a>
+
+    <script>
+        // --- CONFIGURAZIONE SUPABASE ---
+        const SUPABASE_URL = 'https://rvyxwynidamfafomyrqu.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ2eXh3eW5pZGFtZmFmb215cnF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk3NDA0MDYsImV4cCI6MjA3NTMxNjQwNn0.FV37ANZ5wvDoGQpH6ZRuWQ-qbYMC5O0Sgx9zNhwXXD8';
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const username = sessionStorage.getItem('username');
+        const displayElement = document.getElementById('username-display');
+        const voterContainer = document.getElementById('voter-container');
+        
+        const skillsToVote = [
+            { id: 'schiacciata', label: 'Schiacciata' },
+            { id: 'battuta', label: 'Battuta' },
+            { id: 'alzata', label: 'Alzata' },
+            { id: 'ricezione', label: 'Ricezione' },
+            { id: 'muro', label: 'Muro' },
+            { id: 'strategia', label: 'Strategia' },
+            { id: 'giocoDiSquadra', label: 'Gioco di Squadra' },
+            { id: 'precisionePassaggi', label: 'Precisione Passaggi' }
+        ];
+
+        let playersToVote = [];
+        let newVotes = {}; // E.g. { 'PlayerName': { schiacciata: 8, ... } }
+        let currentPlayerIndex = 0;
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (username && displayElement) {
+                displayElement.textContent = `Pagina Voti di: ${username}`;
+                await startVotingProcess();
+            } else {
+                if (displayElement) displayElement.textContent = 'Utente non riconosciuto';
+                voterContainer.innerHTML = `<div class="message-box">Devi effettuare l'accesso per poter votare.</div>`;
+            }
+        });
+
+        function updateSliderValue(skillId) {
+            const slider = document.getElementById(skillId);
+            const display = document.getElementById(skillId + '-value');
+            if(slider && display) {
+                display.textContent = parseFloat(slider.value).toFixed(1);
+            }
+        }
+
+        async function startVotingProcess() {
+            voterContainer.innerHTML = `<div class="message-box">Caricamento giocatori...</div>`;
+            
+            // 1. Controlla se l'utente ha già votato
+            const { data: userData, error: userError } = await supabaseClient
+                .from('players')
+                .select('ho_votato')
+                .eq('name', username)
+                .maybeSingle(); 
+
+            if (userError) {
+                 voterContainer.innerHTML = `<div class="message-box">Errore nel recuperare i tuoi dati.</div>`;
+                 console.error("User fetch error:", userError);
+                 return;
+            }
+
+            if (userData && userData.ho_votato === 1) {
+                voterContainer.innerHTML = `<div class="message-box">✅<br>Grazie! Hai già completato la votazione per questa sessione.</div>`;
+                return;
+            }
+
+            // 2. Carica i giocatori da votare
+            const { data, error } = await supabaseClient
+                .from('players')
+                .select('*')
+                .eq('votare', 1);
+
+            if (error) {
+                voterContainer.innerHTML = `<div class="message-box">Errore nel caricare i giocatori da votare.</div>`;
+                return;
+            }
+            
+            // NUOVO CONTROLLO: Se non ci sono giocatori con votare = 1
+            if (!data || data.length === 0) {
+                voterContainer.innerHTML = `<div class="message-box">Non ci sono giocatori da poter valutare.</div>`;
+                return;
+            }
+
+            // 3. Filtra l'utente corrente (non può votare se stesso)
+            playersToVote = data.filter(player => player.name !== username);
+
+            // Controlla se, dopo il filtro, non è rimasto nessuno (es. l'unico era l'utente stesso)
+            if (playersToVote.length === 0) {
+                voterContainer.innerHTML = `<div class="message-box">Al momento non ci sono altri giocatori da votare.</div>`;
+                return;
+            }
+
+            // 4. Inizia a mostrare il primo giocatore
+            displayPlayerForVoting();
+        }
+
+        function displayPlayerForVoting() {
+            const player = playersToVote[currentPlayerIndex];
+            
+            let formHtml = `
+                <form id="voting-form">
+                    <h2>Votazione per: ${player.name}</h2>
+                    <p>Giocatore ${currentPlayerIndex + 1} di ${playersToVote.length}</p>
+                    <div class="skills-grid">
+            `;
+
+            skillsToVote.forEach(skill => {
+                const currentValue = player[skill.id] || 5.0;
+                formHtml += `
+                    <div class="skill-item">
+                        <label>${skill.label}</label>
+                        <div class="slider-container">
+                            <input type="range" min="1" max="10" value="${currentValue}" step="0.1" id="${skill.id}" oninput="updateSliderValue('${skill.id}')">
+                            <span class="value-display" id="${skill.id}-value">${parseFloat(currentValue).toFixed(1)}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            formHtml += `
+                    </div>
+                    <button type="submit" class="btn-primary">Salva Voto e Prosegui &rarr;</button>
+                </form>
+            `;
+
+            voterContainer.innerHTML = formHtml;
+            document.getElementById('voting-form').addEventListener('submit', handleVoteSubmit);
+        }
+
+        function handleVoteSubmit(event) {
+            event.preventDefault();
+            const currentPlayerName = playersToVote[currentPlayerIndex].name;
+            
+            const currentVotesForPlayer = {};
+            skillsToVote.forEach(skill => {
+                currentVotesForPlayer[skill.id] = parseFloat(document.getElementById(skill.id).value);
+            });
+
+            newVotes[currentPlayerName] = currentVotesForPlayer;
+
+            currentPlayerIndex++;
+
+            if (currentPlayerIndex < playersToVote.length) {
+                displayPlayerForVoting();
+            } else {
+                finalizeAndSaveChanges();
+            }
+        }
+
+        async function finalizeAndSaveChanges() {
+            voterContainer.innerHTML = `<div class="message-box">Tutti i giocatori sono stati votati. Salvataggio in corso...</div>`;
+            
+            const updates = [];
+
+            for (const playerName in newVotes) {
+                const originalPlayer = playersToVote.find(p => p.name === playerName);
+                const votedSkills = newVotes[playerName];
+                const playerUpdate = { name: playerName };
+                
+                let total = originalPlayer.altezza; // Inizia il totale con l'altezza che non viene votata
+
+                skillsToVote.forEach(skill => {
+                    const originalValue = originalPlayer[skill.id];
+                    const newValue = votedSkills[skill.id];
+                    const average = (originalValue + newValue) / 2;
+                    playerUpdate[skill.id] = average;
+                    total += average;
+                });
+                
+                playerUpdate.total = total;
+
+                updates.push(
+                    supabaseClient.from('players').update(playerUpdate).eq('name', playerName)
+                );
+            }
+
+            // Aggiungi l'update per l'utente che ha votato
+             updates.push(
+                supabaseClient.from('players').update({ ho_votato: 1 }).eq('name', username)
+            );
+
+
+            try {
+                await Promise.all(updates);
+                voterContainer.innerHTML = `<div class="message-box">🎉<br>Votazione completata e salvata con successo!</div>`;
+            } catch (error) {
+                voterContainer.innerHTML = `<div class="message-box">Si è verificato un errore durante il salvataggio dei voti.</div>`;
+                console.error("Save error:", error);
+            }
+        }
+    </script>
+
+</body>
+</html>
+
