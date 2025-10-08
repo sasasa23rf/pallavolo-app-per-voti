@@ -189,12 +189,12 @@
         }
 
         async function startVotingProcess() {
-            voterContainer.innerHTML = `<div class="message-box">Caricamento giocatori...</div>`;
+            voterContainer.innerHTML = `<div class="message-box">Verifica in corso...</div>`;
             
-            // 1. Controlla se l'utente ha già votato
+            // 1. Controlla lo stato dell'utente (se ha giocato e se ha già votato)
             const { data: userData, error: userError } = await supabaseClient
                 .from('players')
-                .select('ho_votato')
+                .select('ho_votato, votare') // Seleziona entrambe le colonne
                 .eq('name', username)
                 .maybeSingle(); 
 
@@ -204,12 +204,26 @@
                  return;
             }
 
-            if (userData && userData.ho_votato === 1) {
+            if (!userData) {
+                 voterContainer.innerHTML = `<div class="message-box">Il tuo utente non è stato trovato nel sistema.</div>`;
+                 return;
+            }
+
+            // --- NUOVO CONTROLLO ---
+            // Controlla se l'utente ha il permesso di votare (se ha giocato)
+            if (userData.votare !== 1) {
+                voterContainer.innerHTML = `<div class="message-box">Non puoi votare perché non hai partecipato all'ultima partita.</div>`;
+                return;
+            }
+
+            // Controlla se l'utente ha già votato (controllo esistente)
+            if (userData.ho_votato === 1) {
                 voterContainer.innerHTML = `<div class="message-box">✅<br>Grazie! Hai già completato la votazione per questa sessione.</div>`;
                 return;
             }
 
             // 2. Carica i giocatori da votare
+            voterContainer.innerHTML = `<div class="message-box">Caricamento giocatori da votare...</div>`;
             const { data, error } = await supabaseClient
                 .from('players')
                 .select('*')
@@ -220,7 +234,6 @@
                 return;
             }
             
-            // NUOVO CONTROLLO: Se non ci sono giocatori con votare = 1
             if (!data || data.length === 0) {
                 voterContainer.innerHTML = `<div class="message-box">Non ci sono giocatori da poter valutare.</div>`;
                 return;
@@ -229,7 +242,6 @@
             // 3. Filtra l'utente corrente (non può votare se stesso)
             playersToVote = data.filter(player => player.name !== username);
 
-            // Controlla se, dopo il filtro, non è rimasto nessuno (es. l'unico era l'utente stesso)
             if (playersToVote.length === 0) {
                 voterContainer.innerHTML = `<div class="message-box">Al momento non ci sono altri giocatori da votare.</div>`;
                 return;
@@ -337,4 +349,3 @@
 
 </body>
 </html>
-
